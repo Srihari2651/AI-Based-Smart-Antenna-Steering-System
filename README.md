@@ -1,7 +1,7 @@
-<div align="center">
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:2C2C2C,100:C0C0C0&fontColor=ffffff&fontSize=46&height=180&width=1200&text=AI%20Based%20Antenna%20Predication%20System&desc=ESP32%20%C2%B7%20nRF24%20%C2%B7%20RandomForest%20Module&descSize=18&descAlignY=68" alt="Embedded C Learning" width="100%" />
+</p>
 
-# AI Based Antenna Prediction System
-### Intelligent RF Signal Angle Prediction & Smart Beam Steering (Major Project)
 
 [![Domain](https://img.shields.io/badge/Domain-RF%20%26%20Wireless%20Comms-0A66C2?style=for-the-badge)](.)
 [![MCU](https://img.shields.io/badge/Controller-ESP32-E7352C?style=for-the-badge&logo=espressif&logoColor=white)](.)
