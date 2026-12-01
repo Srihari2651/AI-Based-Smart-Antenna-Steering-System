@@ -1,0 +1,28 @@
+// TRANSMITTER: one ESP32 + one nRF24L01. Sends a packet 50 times per second.
+// Library: "RF24" by TMRh20
+#include <SPI.h>
+#include <RF24.h>
+
+RF24 radio(15, 13);                    // CE, CSN (same pins as Receiver 1)
+const byte ADDR[6] = "DIR01";
+uint32_t seq = 0;
+
+void setup() {
+  Serial.begin(115200);
+  SPI.begin(18, 19, 23);               // SCK, MISO, MOSI
+  if (!radio.begin(&SPI)) { Serial.println("Radio NOT FOUND"); while (1) delay(1000); }
+  radio.setChannel(76);                // all nodes must use the same channel
+  radio.setDataRate(RF24_2MBPS);
+  radio.setPALevel(RF24_PA_LOW);       // low power so nodes see DIFFERENT strengths
+  radio.setAutoAck(false);
+  radio.setPayloadSize(4);
+  radio.openWritingPipe(ADDR);
+  radio.stopListening();
+  Serial.println("Transmitting...");
+}
+
+void loop() {
+  radio.write(&seq, 4);
+  seq++;
+  delay(20);                           // 50 packets per second
+}
