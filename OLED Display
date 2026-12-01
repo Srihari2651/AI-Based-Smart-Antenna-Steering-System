@@ -1,0 +1,70 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET    -1
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+String trueAngle = "0.0";
+String predAngle = "0.0";
+
+void renderAngles() {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  // Header
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print(F("SMART ANTENNA AI"));
+  display.drawLine(0, 10, 128, 10, SSD1306_WHITE);
+
+  // True Angle
+  display.setCursor(0, 15);
+  display.print(F("TRUE ANGLE:"));
+  display.setTextSize(2);
+  display.setCursor(0, 25);
+  display.print(trueAngle);
+  display.print((char)247);
+
+  // AI Predicted Angle
+  display.setTextSize(1);
+  display.setCursor(0, 48);
+  display.print(F("AI PRED: "));
+  display.print(predAngle);
+  display.print((char)247);
+
+  display.display();
+}
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(); // Uno I2C: SDA = A4, SCL = A5
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C) &&
+      !display.begin(SSD1306_SWITCHCAPVCC, 0x3D)) {
+    while (1);
+  }
+
+  renderAngles();
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    String line = Serial.readStringUntil('\n');
+    line.trim();
+
+    // Expected format: "T:45.0,P:45.3"
+    if (line.startsWith("T:")) {
+      int commaPos = line.indexOf(',');
+      int pPos = line.indexOf("P:");
+      if (commaPos > 2 && pPos > commaPos) {
+        trueAngle = line.substring(2, commaPos);
+        predAngle = line.substring(pPos + 2);
+        renderAngles();
+      }
+    }
+  }
+}
