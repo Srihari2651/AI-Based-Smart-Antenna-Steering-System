@@ -1,0 +1,150 @@
+#include <SPI.h>
+#include <RF24.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET    -1
+
+// Your confirmed OLED I2C pin configuration (Non-strapping, safe pins)
+const int OLED_SDA = 26;
+const int OLED_SCL = 4;
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+// 3 Receivers assigned to Ch 70, 80, 90
+RF24 radios[3] = {
+  RF24(15, 13),  // Rx 1 (Ch 70)
+  RF24(21, 22),  // Rx 2 (Ch 80)
+  RF24(33, 32)   // Rx 3 (Ch 90)
+};
+
+const uint8_t channels[3] = {70, 80, 90};
+const byte address[6] = "ANT01";
+
+unsigned int packet_counts[3] = {0, 0, 0};
+unsigned long last_window_time = 0;
+const unsigned long window_ms = 150; 
+
+String display_true = "0.0";
+String display_pred = "Waiting...";
+
+void setup() {
+  Serial.begin(115200);
+  delay(2000);
+
+  // Initialize I2C on GPIO 26 (SDA) and GPIO 4 (SCL)
+  Wire.begin(OLED_SDA, OLED_SCL);
+
+  if(!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) { 
+    Serial.println(F("SSD1306 allocation failed"));
+    while(1);
+  }
+  
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0);
+  display.println(F("Smart Antenna AI (3-Rx)"));
+  display.display();
+
+  // Pin parking to prevent SPI bus conflicts
+  const int csnPins[3] = {13, 22, 32};
+  const int cePins[3]  = {15, 21, 33};
+  for (int i = 0; i < 3; i++) {
+    pinMode(csnPins[i], OUTPUT);
+    digitalWrite(csnPins[i], HIGH);
+    pinMode(cePins[i], OUTPUT);
+    digitalWrite(cePins[i], LOW);
+  }
+
+  SPI.begin(18, 19, 23);  
+
+  for (int i = 0; i < 3; i++) {
+    if (radios[i].begin(&SPI) && radios[i].isChipConnected()) {
+      radios[i].setChannel(channels[i]);
+      radios[i].setDataRate(RF24_1MBPS);
+      radios[i].setPALevel(RF24_PA_MIN);
+      radios[i].setAutoAck(false);
+      radios[i].setPayloadSize(sizeof(uint16_t));
+      radios[i].openReadingPipe(1, address);
+      radios[i].startListening();
+    }
+  }
+
+  last_window_time = millis();
+}
+
+void loop() {
+  uint8_t pipeNum = 0;
+
+  // 1. Accumulate incoming packets concurrently for all 3 radios
+  for (int i = 0; i < 3; i++) {
+    if (radios[i].available(&pipeNum)) {
+      uint16_t dummyID = 0;
+      radios[i].read(&dummyID, sizeof(dummyID));
+      packet_counts[i]++;
+    }
+  }
+
+  // 2. Output 3 CSV packet counts over Serial every 150ms
+  if (millis() - last_window_time >= window_ms) {
+    last_window_time = millis();
+
+    unsigned int total = packet_counts[0] + packet_counts[1] + packet_counts[2];
+    if (total > 0) {
+      Serial.print(packet_counts[0]); Serial.print(",");
+      Serial.print(packet_counts[1]); Serial.print(",");
+      Serial.println(packet_counts[2]);
+    }
+
+    for (int i = 0; i < 3; i++) {
+      packet_counts[i] = 0;
+    }
+  }
+
+  // 3. Listen for Python return feed to update OLED screen with angles
+  if (Serial.available() > 0) {
+    String incoming = Serial.readStringUntil('\n');
+    incoming.trim();
+    
+    // Expected format from Python: "T:60.0,P:58.4"
+    if (incoming.startsWith("T:")) {
+      int commaIndex = incoming.indexOf(',');
+      if (commaIndex > 0) {
+        display_true = incoming.substring(2, commaIndex);
+        display_pred = incoming.substring(commaIndex + 3);
+        updateOLED();
+      }
+    }
+  }
+}
+
+void updateOLED() {
+  display.clearDisplay();
+  
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print(F("Smart Antenna AI"));
+  
+  display.drawLine(0, 10, 128, 10, SSD1306_WHITE);
+
+  // True Angle Display
+  display.setCursor(0, 14);
+  display.print(F("True Angle: "));
+  display.setTextSize(2);
+  display.setCursor(0, 24);
+  display.print(display_true);
+  display.print((char)247); // Degree symbol (°)
+  
+  // AI Predicted Angle Display
+  display.setTextSize(1);
+  display.setCursor(0, 46);
+  display.print(F("AI Pred: "));
+  display.print(display_pred);
+  display.print((char)247); // Degree symbol (°)
+
+  display.display();
+}
